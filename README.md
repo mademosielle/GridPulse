@@ -117,7 +117,51 @@ That is 31% lower error than the 28-day-lag baseline. Error grows slowly with ho
 
 Tried and dropped: sampling 60% of rows per training month (out of memory at 16 GB RAM) and 255 leaves (worse on the July early-stopping month).
 
-These are aggregate metrics only; the data and predictions stay outside this repository. Rolling-origin backtest folds, conformal coverage and segmentation results will be added as they are measured. The test suite runs the full pipeline on synthetic data from `scripts/make_synthetic.py`; those numbers only check that the code works.
+A rerun of `scripts/train_forecast.py` from this repository (15 Dec, early-stopped at 126 rounds) gave 0.2605, so round-to-round differences of ±0.002 are within run-to-run noise.
+
+### Rolling-origin backtest
+
+Expanding window, one fold per month, each forecast made from the 1st with no in-month readings.
+
+| Forecast month | Training months | GridPulse | 4-week profile | 28-day lag |
+|---|---|---|---|---|
+| Apr 2026 | 5 | **0.283** | 0.324 | 0.376 |
+| May 2026 | 6 | **0.290** | 0.329 | 0.378 |
+| Jun 2026 | 7 | **0.286** | 0.331 | 0.401 |
+| Jul 2026 | 8 | **0.303** | 0.382 | 0.450 |
+| Aug–Sep 2026 (validation) | 11 | **0.260** | 0.313 | 0.374 |
+
+The model beats both baselines in every fold, by 25–33% against the 28-day lag.
+
+### Prediction intervals
+
+Split-conformal 90% intervals, scaled by each meter's level and calibrated per horizon bucket on August 2026, covered **89.7%** of September 2026 readings (target 90%).
+
+### What the forecast relies on (SHAP, validation rows)
+
+The meter's own 28-day median for that 15-minute slot dominates (mean |SHAP| 0.25), followed by its 90th and 25th percentiles for the slot, the 14-day weekday/weekend profile and the 28-day mean. Power-fail minutes in the target slot and the calendar month are next.
+
+### Consumption segments (K-Means on daily load shape, Oct 2025 – Sep 2026)
+
+k = 3 had the best silhouette (0.41; k = 4–8 scored 0.35–0.39).
+
+| Segment | Meters | Median kWh/day | Typical shape | Share of energy | Share of system peak | Peak index |
+|---|---|---|---|---|---|---|
+| Round-the-clock | 697 | 35.0 | flat across 24 h | 75% | 60% | 0.80 |
+| Daytime | 291 | 25.2 | ramps from 09:00, highest 10:00–13:00 | 21% | 36% | **1.76** |
+| Early-morning | 95 | 16.1 | highest 06:00–08:00; 44 of 95 are water-works pumping | 5% | 4% | 0.84 |
+
+Peak index = share of system peak ÷ share of energy. The daytime segment draws 21% of the energy but 36% of the demand at the system's peak, so it is where demand-shifting has the most effect. Segments cut across tariffs: general-purpose (LT_GENPRPS) meters split 362 / 201 / 7, so the tariff label alone does not tell a utility when a consumer uses power. By tariff, LT_GENPRPS is 72% of energy and 74% of peak demand; public lighting is 2.2% of energy but 0.3% of peak.
+
+### Unusual consumption
+
+Rule thresholds were set on the real data: the first limits (4 h flatline, 12 h zero run) flagged 56% of meters, mostly premises closed overnight. With 12 h of identical non-zero readings, 3 days of zero import not covered by a power-fail event, 5+ spike slots, or a 50% level shift, **204 of 1,093 meters (19%)** are flagged: 124 zero runs, 97 level shifts, 73 spikes, 14 flatlines. Isolation Forest ranks meter-days for review (top 500 exported), led by days where one slot carries the whole day's import.
+
+### Example scenario
+
+Moving 10% of load out of the three highest-demand hours into the six lowest, with 50% of meters taking part, cuts the sample's peak by 68 kW (1.9%) and lifts the load factor from 0.566 to 0.577. Energy is conserved: 146,030 kWh moved, net change −104 kWh (0.07%, from rounding at day edges). The dashboard's scenario lab lets a user change every input.
+
+These are aggregate metrics only; the data, predictions and per-meter outputs stay outside this repository. The test suite runs the full pipeline on synthetic data from `scripts/make_synthetic.py`; those numbers only check that the code works.
 
 ## 5. Reproduce
 

@@ -24,7 +24,12 @@ def _runs(mask: pd.Series):
 
 
 def rule_flags(ls: pd.DataFrame, outages: pd.DataFrame | None = None,
-               flat_slots=16, zero_slots=48, spike_mult=3.0, shift_ratio=0.5) -> pd.DataFrame:
+               flat_slots=48, zero_slots=288, spike_mult=3.0, spike_min_slots=5,
+               shift_ratio=0.5) -> pd.DataFrame:
+    """Defaults were set on the official data (15 Dec 2026). Over 13 months of 15-min
+    readings, the earlier 4 h flatline / 12 h zero-run limits flagged 56% of meters,
+    mostly shops closed overnight. Now: 12 h of identical non-zero readings, 3 days of
+    zero import with no power-fail event, 5+ spike slots, or a 50% level shift."""
     out = []
     for m, g in ls.dropna(subset=[C.TARGET]).groupby(C.KEY_METER, sort=False):
         y = g[C.TARGET]
@@ -52,7 +57,7 @@ def rule_flags(ls: pd.DataFrame, outages: pd.DataFrame | None = None,
     f = pd.DataFrame(out)
     f["flag_flatline"] = f["flatline_max_slots"] >= flat_slots
     f["flag_zero_run"] = f["zero_run_max_slots"] >= zero_slots
-    f["flag_spike"] = f["spike_slots"] > 0
+    f["flag_spike"] = f["spike_slots"] >= spike_min_slots
     f["flag_level_shift"] = f["level_shift"].abs() >= shift_ratio
     return f
 
