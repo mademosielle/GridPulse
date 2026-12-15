@@ -104,6 +104,32 @@ def build(hist, keys, cutoff, pf=None, det=None):
     out["last_day_slot"] = (out["last_day_slot"] / out["scale"]).astype("float32")
 
     out["outage_min"] = outage_minutes(out, pf)
+    # same weekday + slot in the last week, short 14-day profiles,
+    # per-slot zero share and 56-day median (all before the cutoff)
+    lw = h[h["age"] < 7].groupby([M, "slot", "dow"])[y].mean().rename("lastweek_slotdow")
+    out = out.merge(lw, left_on=[M, "slot", "dow"], right_index=True, how="left")
+    out["lastweek_slotdow"] = (out["lastweek_slotdow"] / out["scale"]).astype("float32")
+    h14 = h[h["age"] < 14]
+    for s, on in [(h14.groupby([M, "slot"])[y].mean().rename("p14_slot"), [M, "slot"]),
+                  (h14.groupby([M, "slot", "is_weekend"])[y].mean().rename("p14_slotwe"),
+                   [M, "slot", "is_weekend"]),
+                  (h.groupby([M, "slot"])[y].median().rename("p56_slot_med"), [M, "slot"]),
+                  (h[h["age"] < 28].groupby([M, "slot"])[y].quantile(0.25)
+                   .rename("p28_slot_q25"), [M, "slot"])]:
+        out = out.merge(s, left_on=on, right_index=True, how="left")
+        out[s.name] = (out[s.name] / out["scale"]).astype("float32")
+    zs = (h[h["age"] < 28].assign(z=lambda d: (d[y] <= 0).astype("float32"))
+          .groupby([M, "slot"])["z"].mean().rename("zero28_slot"))
+    out = out.merge(zs, left_on=[M, "slot"], right_index=True, how="left")
+    # how often this meter lost power in the 28 days before the cutoff
+    if pf is not None and not pf.empty:
+        pw = pf[(pf["s"] < cutoff) & (pf["s"] >= cutoff - pd.Timedelta(days=28))]
+        dur = ((pw["e"].clip(upper=cutoff) - pw["s"]).dt.total_seconds() / 3600)
+        hrs = dur.groupby(pw["meter"]).sum().clip(upper=28 * 24).rename("outage_hrs28")
+        out = out.merge(hrs, left_on=M, right_index=True, how="left")
+        out["outage_hrs28"] = out["outage_hrs28"].fillna(0).astype("float32")
+
+    out["outage_min"] = outage_minutes(out, pf)
     if det is not None:
         d = det.drop(columns=[c for c in C.DET_GROUPS if c in det.columns])
         out = out.merge(d, left_on=M, right_on="meter", how="left").drop(columns="meter")

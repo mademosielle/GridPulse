@@ -68,7 +68,7 @@ DuckDB reads the monthly parquet files directly and resolves duplicate `(METER_C
 
 ### 3.2 Forecaster (`features.py`, `forecast.py`)
 * **Leakage-safe windows.** Every training example is built the way the test is: a cutoff at the 1st of a month, features only from readings before it, targets for the whole month. One window per month from October 2025.
-* **Features.** Per-meter slot profiles over 7/28/56 days (by slot, slot×weekday, slot×weekend; mean, median, 90th percentile), trend ratios, coefficient of variation, share of zero readings, last observed day, a population profile for new meters, calendar, minutes of the slot covered by a power-fail interval (this table is released for the test month), tariff category, division and contract load.
+* **Features.** Per-meter slot profiles over 7/14/28/56 days (by slot, slot×weekday, slot×weekend; mean, median, 25th and 90th percentiles), the same weekday and slot last week, per-slot zero share, trend ratios, coefficient of variation, share of zero readings, last observed day, a population profile for new meters, calendar, minutes of the slot covered by a power-fail interval (this table is released for the test month), hours without supply in the 28 days before the cutoff, tariff category, division and contract load.
 * **Objective aligned to the metric.** The model predicts y / scale (scale = meter's 28-day mean) with L1 loss weighted by scale. The weighted loss Σ scale·|y/scale − p| equals Σ|y − p·scale|, the WAPE numerator, so one model serves very small and very large consumers.
 * **Validation.** Train on windows to June 2026, early-stop on July, score August and September 2026 (the released validation months). `--backtest` adds rolling-origin folds (April–July 2026, expanding window). Results are reported against the 28-day-lag baseline and a cutoff-fair 4-week profile baseline, overall and by horizon week.
 * **Final model.** Refit on every window to September 2026 with 1.1× the early-stopped rounds, predict October, and check row count, key uniqueness and non-negativity before writing `<TeamID>_S2_predictions.parquet`.
@@ -102,15 +102,15 @@ Validation on the official data: forecasts for August and September 2026 (6.2 mi
 |---|---|
 | 28-day-lag baseline (organisers' reference) | 0.374 |
 | 4-week weekday × slot profile baseline | 0.313 |
-| **GridPulse LightGBM** | **0.261** |
+| **GridPulse LightGBM** | **0.259** |
 
-That is a 30% lower error than the 28-day-lag baseline. Error grows slowly with horizon:
+That is 31% lower error than the 28-day-lag baseline. Error grows slowly with horizon:
 
 | Days ahead | 1–7 | 8–14 | 15–21 | 22–31 |
 |---|---|---|---|---|
-| WAPE | 0.247 | 0.252 | 0.260 | 0.278 |
+| WAPE | 0.246 | 0.251 | 0.258 | 0.276 |
 
-Early stopping on July 2026 chose 259 boosting rounds. These are aggregate metrics only; the data and predictions stay outside this repository. Rolling-origin backtest folds, conformal coverage and segmentation results will be added as they are measured. The test suite runs the full pipeline on synthetic data from `scripts/make_synthetic.py`; those numbers only check that the code works.
+These are aggregate metrics only; the data and predictions stay outside this repository. Rolling-origin backtest folds, conformal coverage and segmentation results will be added as they are measured. The test suite runs the full pipeline on synthetic data from `scripts/make_synthetic.py`; those numbers only check that the code works.
 
 ## 5. Reproduce
 
