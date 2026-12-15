@@ -21,10 +21,9 @@ def test_outage_pairing():
     ev = pd.DataFrame({"meter": ["A", "A", "A", "B"], "descr": "Power Failure",
                        "cat": ["Occurrence", "Restoration", "Occurrence", "Occurrence"], "t": t})
     o = io.outages(ev)
-    assert len(o) == 3
-    assert o.iloc[0]["e"] == pd.Timestamp("2026-01-01 10:30") and o.iloc[0]["restored"]
-    # unrestored occurrences are capped
-    assert (o.iloc[1]["e"] - o.iloc[1]["s"]) == pd.Timedelta(hours=C.PF_MAX_HOURS)
+    # only the Occurrence with a matching Restoration becomes an outage
+    assert len(o) == 1
+    assert o.iloc[0]["e"] == pd.Timestamp("2026-01-01 10:30")
 
 
 def _toy_ls(days=3, meters=("A", "B")):

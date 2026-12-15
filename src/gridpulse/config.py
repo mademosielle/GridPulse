@@ -20,12 +20,11 @@ PF_CATEGORY = "EVENT_CATEGORY"
 PF_TIME = "EVENT_TIME"
 PF_OCCURRENCE = "Occurrence"
 PF_RESTORATION = "Restoration"
-PF_MAX_HOURS = 24             # an Occurrence with no Restoration is capped at this length
 
 # reference/consumer_details (lower-case column names in the source)
 DET_METER = "meter_code"
 DET_TARIFF = "tariff_category"
-DET_CATEGORICALS = ["tariff_category"]
+DET_CATEGORICALS = ["tariff_category", "division_description"]
 DET_NUMERIC = ["contract_load"]
 DET_GROUPS = ["dt_name", "feeder_name"]   # network hierarchy, used for roll-ups not features
 
@@ -42,7 +41,7 @@ MIN_HISTORY_DAYS = 28
 
 LGB_PARAMS = dict(
     objective="l1",            # target is y/scale with weight=scale, so L1 == WAPE
-    learning_rate=0.05,
+    learning_rate=0.1,
     num_leaves=127,
     min_data_in_leaf=200,
     feature_fraction=0.8,
@@ -51,8 +50,8 @@ LGB_PARAMS = dict(
     lambda_l2=1.0,
     verbose=-1,
 )
-NUM_ROUNDS = 1500
-EARLY_STOP = 100
+NUM_ROUNDS = 600
+EARLY_STOP = 50
 
 # Split boundaries of the released data (train / val / test)
 TRAIN_END = "2026-08-01"

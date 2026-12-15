@@ -82,19 +82,16 @@ def power_fail_events(root, splits=("train", "val", "test")) -> pd.DataFrame | N
 def outages(events: pd.DataFrame | None) -> pd.DataFrame | None:
     """Pair each Occurrence with the next Restoration of the same meter -> (meter, s, e).
 
-    An Occurrence followed by another Occurrence (or by nothing) is closed at the
-    next event or after PF_MAX_HOURS, whichever comes first.
+    An Occurrence followed by another Occurrence (a lost Restoration) is dropped rather
+    than stretched, so no outage length is invented.
     """
     if events is None or events.empty:
         return None
-    ev = events.sort_values(["meter", "t"]).reset_index(drop=True)
+    ev = events.drop_duplicates().sort_values(["meter", "t", "cat"]).reset_index(drop=True)
     nxt_t = ev.groupby("meter")["t"].shift(-1)
     nxt_c = ev.groupby("meter")["cat"].shift(-1)
-    occ = ev["cat"].eq(C.PF_OCCURRENCE)
-    cap = ev["t"] + pd.Timedelta(hours=C.PF_MAX_HOURS)
-    end = nxt_t.where(nxt_t.notna(), cap).clip(upper=cap)
-    out = pd.DataFrame({"meter": ev["meter"], "s": ev["t"], "e": end,
-                        "restored": nxt_c.eq(C.PF_RESTORATION)})[occ]
+    ok = ev["cat"].eq(C.PF_OCCURRENCE) & nxt_c.eq(C.PF_RESTORATION)
+    out = pd.DataFrame({"meter": ev.loc[ok, "meter"], "s": ev.loc[ok, "t"], "e": nxt_t[ok]})
     return out[out["e"] > out["s"]].reset_index(drop=True)
 
 
