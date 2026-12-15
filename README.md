@@ -110,6 +110,13 @@ That is 31% lower error than the 28-day-lag baseline. Error grows slowly with ho
 |---|---|---|---|---|
 | WAPE | 0.246 | 0.251 | 0.258 | 0.276 |
 
+| Iteration | WAPE (Aug–Sep 2026) |
+|---|---|
+| Round 1: 26 features, learning rate 0.1, early-stopped at 259 rounds | 0.261 |
+| Round 2: + same weekday last week, 14-day profiles, 56-day median, 25th percentile, per-slot zero share, recent outage hours (33 features) | **0.259** |
+
+Tried and dropped: sampling 60% of rows per training month (out of memory at 16 GB RAM) and 255 leaves (worse on the July early-stopping month).
+
 These are aggregate metrics only; the data and predictions stay outside this repository. Rolling-origin backtest folds, conformal coverage and segmentation results will be added as they are measured. The test suite runs the full pipeline on synthetic data from `scripts/make_synthetic.py`; those numbers only check that the code works.
 
 ## 5. Reproduce
@@ -118,7 +125,8 @@ These are aggregate metrics only; the data and predictions stay outside this rep
 pip install -r requirements.txt
 
 # forecast: validation metrics, intervals, SHAP, final predictions
-python scripts/train_forecast.py --data /path/to/S2 --out ../gridpulse_out --team <TeamID> --backtest --shap
+python scripts/train_forecast.py --data /path/to/S2 --out ../gridpulse_out --team <TeamID> --backtest --shap \
+    --cache ../gridpulse_cache   # optional: re-use feature windows between runs
 
 # segmentation, peak drivers, anomalies, example scenario
 python scripts/build_insights.py --data /path/to/S2 --out ../gridpulse_out

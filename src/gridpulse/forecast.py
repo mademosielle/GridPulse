@@ -36,11 +36,19 @@ def window(ls, pf, det, cutoff, sample_frac=1.0, seed=0):
     return f
 
 
-def stack(ls, pf, det, cutoffs, frac=1.0, verbose=True):
+def stack(ls, pf, det, cutoffs, frac=1.0, verbose=True, cache=None):
+    """Build one feature window per cutoff. With `cache` (a folder outside the repo),
+    windows are saved once and re-read on later runs."""
     parts = []
     for i, c in enumerate(cutoffs):
         t = time.time()
-        parts.append(window(ls, pf, det, c, frac, seed=i))
+        f = cache / f"win_{c:%Y-%m}_{frac}.parquet" if cache else None
+        if f is not None and f.exists():
+            parts.append(pd.read_parquet(f))
+        else:
+            parts.append(window(ls, pf, det, c, frac, seed=i))
+            if f is not None:
+                parts[-1].to_parquet(f, index=False)
         if verbose:
             print(f"  window {c:%Y-%m}: {len(parts[-1]):,} rows ({time.time() - t:.0f}s)")
     return pd.concat(parts, ignore_index=True)

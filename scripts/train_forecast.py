@@ -34,6 +34,7 @@ def main():
                     help="share of rows sampled per training month (memory); 1.0 = all")
     ap.add_argument("--backtest", action="store_true", help="also run rolling-origin folds")
     ap.add_argument("--shap", action="store_true", help="also compute SHAP importance")
+    ap.add_argument("--cache", help="folder for cached feature windows (outside the repo)")
     ap.add_argument("--skip-final", action="store_true")
     a = ap.parse_args()
     out = Path(a.out).resolve()
@@ -41,6 +42,12 @@ def main():
     if repo in out.parents or out == repo:
         sys.exit("--out must be outside the repository (no data or derived files in git)")
     out.mkdir(parents=True, exist_ok=True)
+    cache = None
+    if a.cache:
+        cache = Path(a.cache).resolve()
+        if repo in cache.parents or cache == repo:
+            sys.exit("--cache must be outside the repository (no data or derived files in git)")
+        cache.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
     ls = io.load_survey(a.data, ("train", "val"))
@@ -63,9 +70,9 @@ def main():
     es_cut = [pd.Timestamp("2026-07-01")]
     val_cut = [pd.Timestamp("2026-08-01"), pd.Timestamp("2026-09-01")]
     print("building windows")
-    tr = FC.stack(ls, pf, det, train_cut, a.sample_frac)
-    es = FC.stack(ls, pf, det, es_cut, a.sample_frac)
-    va = FC.stack(ls, pf, det, val_cut, 1.0)
+    tr = FC.stack(ls, pf, det, train_cut, a.sample_frac, cache=cache)
+    es = FC.stack(ls, pf, det, es_cut, a.sample_frac, cache=cache)
+    va = FC.stack(ls, pf, det, val_cut, 1.0, cache=cache)
     cols = F.feature_cols(tr)
     print(f"{len(cols)} features")
 
@@ -96,7 +103,7 @@ def main():
     if a.skip_final:
         return
     print("final refit on all months to Sep 2026")
-    allw = pd.concat([tr, es, FC.stack(ls, pf, det, val_cut, a.sample_frac)], ignore_index=True)
+    allw = pd.concat([tr, es, FC.stack(ls, pf, det, val_cut, a.sample_frac, cache=cache)], ignore_index=True)
     final = FC.fit(allw, cols, rounds=int(best * 1.1))
     final.save_model(str(out / "gridpulse_lgbm.txt"))
 
