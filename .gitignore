@@ -1,0 +1,36 @@
+# --- Data policy: no hackathon data or anything derived from it, ever ---
+data/
+datasets/
+S2/
+out/
+outputs/
+results/
+artifacts/
+models/
+mlruns/
+*.parquet
+*.csv
+*.xlsx
+*.json
+!.vscode/*.json
+*.npz
+*.npy
+*.pkl
+*.joblib
+*.txt
+!requirements.txt
+*.zip
+*.ipynb
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+build/
+dist/
+.DS_Store
