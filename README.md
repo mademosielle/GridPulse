@@ -211,7 +211,7 @@ src/gridpulse/
 scripts/           train_forecast, build_insights, make_synthetic, score
 app/dashboard.py   Streamlit app
 tests/             unit tests + synthetic end-to-end test
-docs/              data policy
+docs/              data policy, technical note
 ```
 
 ## 7. Design choices and limits
