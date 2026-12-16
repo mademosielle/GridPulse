@@ -45,6 +45,12 @@ def segment_names():
 NAMES = segment_names()
 
 
+if not R.is_dir() or not any(R.glob("*.csv")):
+    st.error(f"No results found in {R}. Put the files written by scripts/train_forecast.py and "
+             "scripts/build_insights.py (metrics_validation.json, segment_summary.csv, ...) "
+             "in that folder, then refresh this page.")
+    st.stop()
+
 page = st.sidebar.radio("View", ["Overview", "Segments", "Peak drivers", "Anomalies",
                                  "Forecast", "Scenario lab"])
 
