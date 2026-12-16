@@ -139,3 +139,17 @@ def rolling_origin_backtest(ls, pf, det, folds, first_cutoff, frac=0.35):
               f"lag28 {r['baseline_lag28']['WAPE']:.4f}")
         out.append(r)
     return out
+
+
+def validation_tables(d, y, p, ls):
+    """Aggregate views of a scored window for the dashboard: system daily totals
+    (actual, forecast, 28-day lag) and accuracy per meter. No row-level output."""
+    lag = baseline_lag28(ls, d)
+    t = pd.DataFrame({"meter": d[C.KEY_METER].to_numpy(), "day": d["start"].dt.normalize().to_numpy(),
+                      "actual": y, "forecast": p, "lag28": lag})
+    daily = t.groupby("day")[["actual", "forecast", "lag28"]].sum()
+    g = t.assign(err=(t["actual"] - t["forecast"]).abs()).groupby("meter")
+    by_meter = pd.DataFrame({"actual_kwh": g["actual"].sum(), "forecast_kwh": g["forecast"].sum(),
+                             "abs_err_kwh": g["err"].sum()})
+    by_meter["wape"] = by_meter["abs_err_kwh"] / by_meter["actual_kwh"].replace(0, np.nan)
+    return daily, by_meter

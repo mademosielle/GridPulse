@@ -38,6 +38,23 @@ def main():
     if xt is not None:
         xt.to_csv(out / "segment_vs_tariff.csv")
 
+    # per-meter card for the dashboard's meter explorer (stays outside the repo)
+    prof = feat.join(labels, how="left")
+    if det is not None:
+        prof = prof.join(det.set_index("meter"), how="left")
+    prof.index.name = "meter"
+    prof.to_csv(out / "meter_profiles.csv")
+
+    # monthly energy by segment, and network roll-up by feeder
+    seg_of = labels.astype(str).reindex(ls[C.KEY_METER].unique()).fillna("unknown")
+    mon = ls.dropna(subset=[C.TARGET]).assign(
+        month=lambda d: d["start"].dt.to_period("M").dt.to_timestamp(),
+        segment=lambda d: d[C.KEY_METER].map(seg_of))
+    mon.groupby(["month", "segment"])[C.TARGET].sum().unstack().to_csv(out / "monthly_energy_by_segment.csv")
+    if det is not None and "feeder_name" in det:
+        fd = det.set_index("meter")["feeder_name"].astype(str)
+        peaks.contribution(ls, fd).to_csv(out / "peak_drivers_by_feeder.csv")
+
     reg = io.registers_monthly(a.data)
     if reg is not None:
         SEG.tod_mix(reg).to_csv(out / "tod_zone_mix.csv")

@@ -92,7 +92,7 @@ Four rules a field engineer can verify (flatline runs, zero runs not explained b
 A scenario moves a share of energy from source hours to target hours for a chosen set of segments and a participation rate. Energy is conserved per meter per day and redistributed in proportion to existing use in the target hours. Outputs: aggregate peak kW before/after, peak time, load factor and energy moved. Every number is plain arithmetic a planner can check by hand.
 
 ### 3.9 Dashboard (`app/dashboard.py`)
-Streamlit views: Overview, Segments, Peak drivers, Anomalies, Forecast (SHAP, metrics) and a live Scenario lab with sliders.
+Streamlit views: **Overview** (headline numbers and findings written from the results), **Consumer segments** (load shapes, tariff split, time-of-day zone mix), **Peak drivers** (by segment, tariff and feeder), **Forecast quality** (baselines, horizon, backtest, daily actual vs forecast, per-meter error, SHAP), **Meter explorer** (any meter's profile, flags, history and October forecast), **Unusual consumption** and a live **Scenario lab**. Every view works from the results folder alone; `--data` adds meter history and live scenarios.
 
 ## 4. Results
 

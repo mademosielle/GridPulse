@@ -107,6 +107,9 @@ def main():
                            "q_by_horizon_bucket": q}
     print(json.dumps(res, indent=2, default=str))
     (out / "metrics_validation.json").write_text(json.dumps(res, indent=2, default=str))
+    daily, by_meter = FC.validation_tables(va, y, p, ls)
+    daily.to_csv(out / "validation_daily.csv")
+    by_meter.to_csv(out / "validation_by_meter.csv")
     pd.Series(models[0].feature_importance("gain"), index=cols).sort_values(ascending=False) \
         .to_csv(out / "feature_importance_gain.csv", header=["gain"])
     if a.shap:
