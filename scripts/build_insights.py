@@ -32,6 +32,7 @@ def main():
     labels, km, _, scores = SEG.fit_kmeans(feat)
     summ, shapes = SEG.describe_segments(feat, labels)
     labels.to_csv(out / "segments.csv")
+    seg_of = labels.astype(str).reindex(ls[C.KEY_METER].unique()).fillna("unknown")
     summ.to_csv(out / "segment_summary.csv")
     shapes.to_csv(out / "segment_shapes.csv")
     xt = SEG.vs_tariff(labels, det)
@@ -46,7 +47,6 @@ def main():
     prof.to_csv(out / "meter_profiles.csv")
 
     # monthly energy by segment, and network roll-up by feeder
-    seg_of = labels.astype(str).reindex(ls[C.KEY_METER].unique()).fillna("unknown")
     mon = ls.dropna(subset=[C.TARGET]).assign(
         month=lambda d: d["start"].dt.to_period("M").dt.to_timestamp(),
         segment=lambda d: d[C.KEY_METER].map(seg_of))
@@ -64,6 +64,12 @@ def main():
         t = det.set_index("meter")[C.DET_TARIFF]
         peaks.contribution(ls, t).to_csv(out / "peak_drivers_by_tariff.csv")
     peaks.typical_day(ls, labels.astype(str)).to_csv(out / "typical_day_by_segment.csv")
+    # typical day per month and segment (for the animated chart)
+    tm = ls.dropna(subset=[C.TARGET]).assign(
+        month=lambda d: d["start"].dt.to_period("M").astype(str), hour=lambda d: d["start"].dt.hour,
+        segment=lambda d: d[C.KEY_METER].map(seg_of))
+    tm.groupby(["month", "hour", "segment"])[C.TARGET].mean().rename("kwh").reset_index() \
+        .to_csv(out / "typical_day_by_month.csv", index=False)
 
     A.rule_flags(ls, pf).to_csv(out / "anomaly_rules.csv", index=False)
     md = A.meter_day_features(ls)

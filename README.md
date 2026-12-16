@@ -92,7 +92,7 @@ Four rules a field engineer can verify (flatline runs, zero runs not explained b
 A scenario moves a share of energy from source hours to target hours for a chosen set of segments and a participation rate. Energy is conserved per meter per day and redistributed in proportion to existing use in the target hours. Outputs: aggregate peak kW before/after, peak time, load factor and energy moved. Every number is plain arithmetic a planner can check by hand.
 
 ### 3.9 Dashboard (`app/dashboard.py`)
-Streamlit views: **Overview** (headline numbers and findings written from the results), **Consumer segments** (load shapes, tariff split, time-of-day zone mix), **Peak drivers** (by segment, tariff and feeder), **Forecast quality** (baselines, horizon, backtest, daily actual vs forecast, per-meter error, SHAP), **Meter explorer** (any meter's profile, flags, history and October forecast), **Unusual consumption** and a live **Scenario lab**. Every view works from the results folder alone; `--data` adds meter history and live scenarios.
+Streamlit views (top navigation, dark theme): **Story** (a scrolling walk-through: who consumes how much and when, an animated month-by-month typical day, a quiz on what drives the peak, forecast gauges), **Segments** (daily rhythm, 24-hour clock, tariff split, time-of-day zone mix, month by month), **Peak drivers** (by segment, tariff or feeder), **Forecast** (baselines, horizon, backtest, daily actual vs forecast, per-meter error, SHAP), **Meter explorer** (any meter's profile, flags, history and October forecast, with a guess-the-busiest-hour mini-game), **Unusual consumption**, and the **Peak Challenge**, where the user moves load between hours, sees the peak change instantly and earns medals; with `--data` the same plan is replayed on every 15-minute reading. Badges and XP in the sidebar track what has been explored. Every view works from the results folder alone.
 
 ## 4. Results
 
@@ -162,7 +162,7 @@ Rule thresholds were set on the real data: the first limits (4 h flatline, 12 h 
 
 ### Example scenario
 
-Moving 10% of load out of the three highest-demand hours into the six lowest, with 50% of meters taking part, cuts the sample's peak by 68 kW (1.9%) and lifts the load factor from 0.566 to 0.577. Energy is conserved: 146,030 kWh moved, net change −104 kWh (0.07%, from rounding at day edges). The dashboard's scenario lab lets a user change every input.
+Moving 10% of load out of the three highest-demand hours into the six lowest, with 50% of meters taking part, cuts the sample's peak by 68 kW (1.9%) and lifts the load factor from 0.566 to 0.577. Energy is conserved: 146,030 kWh moved, net change −104 kWh (0.07%, from rounding at day edges). The dashboard's Peak Challenge lets a user change every input.
 
 These are aggregate metrics only; the data, predictions and per-meter outputs stay outside this repository. The test suite runs the full pipeline on synthetic data from `scripts/make_synthetic.py`; those numbers only check that the code works.
 
