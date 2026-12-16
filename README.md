@@ -138,7 +138,7 @@ The model beats both baselines in every fold, by 25–33% against the 28-day lag
 
 ### Prediction intervals
 
-Split-conformal 90% intervals, scaled by each meter's level and calibrated per horizon bucket on August 2026, covered **89.7%** of September 2026 readings (target 90%).
+Split-conformal 90% intervals, scaled by each meter's level and calibrated per horizon bucket on August 2026, covered **89.7%** of September 2026 readings for the single model and **89.6%** for the 3-model blend (target 90%).
 
 ### What the forecast relies on (SHAP, validation rows)
 
