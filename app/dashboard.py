@@ -25,15 +25,16 @@ ap.add_argument("--data", default=None, help="S2 folder: meter history and live 
 args, _ = ap.parse_known_args()
 R = Path(args.results)
 
-NAVY, ORANGE, GREY = "#1F3A5F", "#E8590C", "#8A94A6"
+NAVY, ORANGE, GREY = "#4C78A8", "#E8590C", "#8A94A6"   # readable on light and dark themes
 SEQ = [NAVY, ORANGE, "#2F9E44", "#7048E8", "#1098AD", "#F08C00", GREY]
 px.defaults.color_discrete_sequence = SEQ
 px.defaults.template = "plotly_white"
 
 st.set_page_config(page_title="GridPulse", page_icon="⚡", layout="wide")
 st.markdown("""<style>
-div[data-testid="stMetric"] {background:#F6F8FB;border:1px solid #E3E8EF;border-radius:10px;padding:12px 16px}
-div[data-testid="stMetricLabel"] p {font-size:0.85rem;color:#4A5568}
+div[data-testid="stMetric"] {background:rgba(128,128,128,0.08);border:1px solid rgba(128,128,128,0.28);
+  border-radius:10px;padding:12px 16px}
+div[data-testid="stMetricLabel"] p {font-size:0.85rem;opacity:0.8}
 .block-container {padding-top:1.6rem}
 </style>""", unsafe_allow_html=True)
 
