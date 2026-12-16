@@ -166,6 +166,10 @@ Moving 10% of load out of the three highest-demand hours into the six lowest, wi
 
 These are aggregate metrics only; the data, predictions and per-meter outputs stay outside this repository. The test suite runs the full pipeline on synthetic data from `scripts/make_synthetic.py`; those numbers only check that the code works.
 
+## Live demo
+
+`streamlit run app/dashboard.py` with no arguments starts a **public demo on synthetic data**: it generates 40 random meters, runs the full pipeline on them in a temp folder and opens the dashboard with a "synthetic data" banner. This is what the hosted demo runs. The official-data results are shown only from a private results folder (`--results`), as the data terms require.
+
 ## 5. Reproduce
 
 ```bash

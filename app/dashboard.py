@@ -8,7 +8,9 @@ Unusual consumption | Scenario lab. Every page works from the results folder alo
 """
 import argparse
 import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import pandas as pd
@@ -20,10 +22,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from gridpulse import config as C, io, scenarios as S  # noqa: E402
 
 ap = argparse.ArgumentParser()
-ap.add_argument("--results", required=True)
+ap.add_argument("--results", default=None, help="folder written by the pipeline scripts; "
+                "without it the app runs a public demo on synthetic data")
 ap.add_argument("--data", default=None, help="S2 folder: meter history and live scenarios")
 args, _ = ap.parse_known_args()
-R = Path(args.results)
+REPO = Path(__file__).resolve().parents[1]
+DEMO = args.results is None
 
 NAVY, ORANGE, GREY = "#4C78A8", "#E8590C", "#8A94A6"   # readable on light and dark themes
 SEQ = [NAVY, ORANGE, "#2F9E44", "#7048E8", "#1098AD", "#F08C00", GREY]
@@ -31,6 +35,32 @@ px.defaults.color_discrete_sequence = SEQ
 px.defaults.template = "plotly_white"
 
 st.set_page_config(page_title="GridPulse", page_icon="⚡", layout="wide")
+
+
+@st.cache_resource(show_spinner=False)
+def build_demo():
+    """Public demo: generate synthetic meters (random processes, no hackathon data) and run
+    the real pipeline on them in a temp folder. Nothing is written inside the repository."""
+    root = Path(tempfile.gettempdir()) / "gridpulse_demo"
+    data, out = root / "synthetic_S2", root / "results"
+    if not (out / "insights_meta.json").exists():
+        py = sys.executable
+        steps = [[py, REPO / "scripts/make_synthetic.py", "--out", data, "--meters", "40", "--seed", "7"],
+                 [py, REPO / "scripts/train_forecast.py", "--data", data, "--out", out, "--team", "DEMO",
+                  "--shap"],
+                 [py, REPO / "scripts/build_insights.py", "--data", data, "--out", out]]
+        for cmd in steps:
+            subprocess.run([str(c) for c in cmd], check=True, capture_output=True)
+    return out, data
+
+
+if DEMO:
+    with st.spinner("Building the demo on synthetic data (first visit only, about a minute)..."):
+        R, demo_data = build_demo()
+    args.data = args.data or str(demo_data)
+else:
+    R = Path(args.results)
+
 st.markdown("""<style>
 div[data-testid="stMetric"] {background:rgba(128,128,128,0.08);border:1px solid rgba(128,128,128,0.28);
   border-radius:10px;padding:12px 16px}
@@ -116,12 +146,16 @@ def pct(x, d=0):
 
 
 # ---------------------------------------------------------------- layout
+if DEMO:
+    st.warning("**Demo on synthetic data.** Every number here comes from 40 randomly generated meters. "
+               "The results on the official hackathon data are shown privately, because the data "
+               "terms do not allow publishing them.", icon="🧪")
 st.sidebar.markdown("## ⚡ GridPulse")
 st.sidebar.caption("Smart-meter intelligence for distribution utilities")
 page = st.sidebar.radio("View", ["Overview", "Consumer segments", "Peak drivers", "Forecast quality",
                                  "Meter explorer", "Unusual consumption", "Scenario lab"])
 st.sidebar.divider()
-st.sidebar.caption(f"Results: `{R}`")
+st.sidebar.caption("Mode: public demo, synthetic data" if DEMO else f"Results: `{R}`")
 st.sidebar.caption("Data: " + ("connected" if args.data else "not connected (history and live scenarios off)"))
 
 
