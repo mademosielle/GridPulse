@@ -102,7 +102,7 @@ Validation on the official data: forecasts for August and September 2026 (6.2 mi
 |---|---|
 | 28-day-lag baseline (organisers' reference) | 0.374 |
 | 4-week weekday × slot profile baseline | 0.313 |
-| **GridPulse LightGBM** | **0.259** |
+| **GridPulse LightGBM, 3-model blend** | **0.259** |
 
 That is 31% lower error than the 28-day-lag baseline. Error grows slowly with horizon:
 
@@ -113,7 +113,10 @@ That is 31% lower error than the 28-day-lag baseline. Error grows slowly with ho
 | Iteration | WAPE (Aug–Sep 2026) |
 |---|---|
 | Round 1: 26 features, learning rate 0.1, early-stopped at 259 rounds | 0.261 |
-| Round 2: + same weekday last week, 14-day profiles, 56-day median, 25th percentile, per-slot zero share, recent outage hours (33 features) | **0.259** |
+| Round 2: + same weekday last week, 14-day profiles, 56-day median, 25th percentile, per-slot zero share, recent outage hours (33 features) | 0.259–0.261 |
+| Round 3: average of 3 models, each trained on a different 35% row sample with different leaves / feature and row subsampling / L2 (`--bags 3`); single models 0.2605, 0.2606, 0.2594 | **0.2588** |
+
+Bagging is how the model uses more of the data without more memory: each model sees a different third of every training month.
 
 Tried and dropped: sampling 60% of rows per training month (out of memory at 16 GB RAM) and 255 leaves (worse on the July early-stopping month).
 
@@ -169,7 +172,7 @@ These are aggregate metrics only; the data, predictions and per-meter outputs st
 pip install -r requirements.txt
 
 # forecast: validation metrics, intervals, SHAP, final predictions
-python scripts/train_forecast.py --data /path/to/S2 --out ../gridpulse_out --team <TeamID> --backtest --shap \
+python scripts/train_forecast.py --data /path/to/S2 --out ../gridpulse_out --team <TeamID> --bags 3 --backtest --shap \
     --cache ../gridpulse_cache   # optional: re-use feature windows between runs
 
 # segmentation, peak drivers, anomalies, example scenario

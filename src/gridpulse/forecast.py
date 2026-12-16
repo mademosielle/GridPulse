@@ -36,17 +36,19 @@ def window(ls, pf, det, cutoff, sample_frac=1.0, seed=0):
     return f
 
 
-def stack(ls, pf, det, cutoffs, frac=1.0, verbose=True, cache=None):
+def stack(ls, pf, det, cutoffs, frac=1.0, verbose=True, cache=None, bag=0):
     """Build one feature window per cutoff. With `cache` (a folder outside the repo),
-    windows are saved once and re-read on later runs."""
+    windows are saved once and re-read on later runs. `bag` picks a different row
+    sample (only matters when frac < 1)."""
     parts = []
+    tag = f"_bag{bag}" if bag and frac < 1 else ""
     for i, c in enumerate(cutoffs):
         t = time.time()
-        f = cache / f"win_{c:%Y-%m}_{frac}.parquet" if cache else None
+        f = cache / f"win_{c:%Y-%m}_{frac}{tag}.parquet" if cache else None
         if f is not None and f.exists():
             parts.append(pd.read_parquet(f))
         else:
-            parts.append(window(ls, pf, det, c, frac, seed=i))
+            parts.append(window(ls, pf, det, c, frac, seed=i + 1000 * bag))
             if f is not None:
                 parts[-1].to_parquet(f, index=False)
         if verbose:
@@ -69,8 +71,20 @@ def fit(tr, cols, va=None, rounds=None, params=None):
     return lgb.train(params, _ds(tr, cols), rounds or C.NUM_ROUNDS)
 
 
+# Bag k uses its own row sample and these settings, so the models' errors differ and
+# their average beats each one (measured on Aug-Sep 2026, see README).
+BAG_PARAMS = [{}, {"feature_fraction": 0.6, "num_leaves": 63, "seed": 7},
+              {"bagging_fraction": 0.7, "lambda_l2": 5.0, "seed": 11}]
+
+
+def bag_params(k):
+    return BAG_PARAMS[k % len(BAG_PARAMS)]
+
+
 def predict(model, d, cols):
-    p = model.predict(d[cols]) * d["scale"].to_numpy()
+    """`model` may be one booster or a list of them (bagged); bagged scores are averaged."""
+    models = model if isinstance(model, (list, tuple)) else [model]
+    p = np.mean([m.predict(d[cols]) for m in models], axis=0) * d["scale"].to_numpy()
     p = np.clip(p, 0, None)
     if "outage_min" in d:   # a slot fully inside a power failure imports ~nothing
         p = np.where(d["outage_min"].to_numpy() >= C.SLOT_MINUTES, 0.0, p)
