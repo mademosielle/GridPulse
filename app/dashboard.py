@@ -14,6 +14,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -34,12 +35,23 @@ args, _ = ap.parse_known_args()
 REPO = Path(__file__).resolve().parents[1]
 DEMO = args.results is None
 
-ORANGE, CYAN, VIOLET, GREEN, AMBER, PINK, GREY = ("#FF7A1A", "#22B8CF", "#9775FA", "#40C057",
-                                                  "#FAB005", "#F06595", "#8A94A6")
+st.set_page_config(page_title="GridPulse", page_icon="⚡", layout="wide")
+ss = st.session_state
+
+# Accessibility settings (sidebar widgets keep their values in session state; read them first)
+TEXT_SCALE = {"Normal": 1.0, "Large": 1.15, "Extra large": 1.3}[ss.get("a11y_text", "Normal")]
+CONTRAST = bool(ss.get("a11y_contrast", False))
+CALM = bool(ss.get("a11y_calm", False))
+CB_SAFE = bool(ss.get("a11y_cb", False))
+
+if CB_SAFE:   # Okabe-Ito palette, distinguishable with the common forms of colour blindness
+    ORANGE, CYAN, VIOLET, GREEN, AMBER, PINK, GREY = ("#E69F00", "#56B4E9", "#CC79A7", "#009E73",
+                                                      "#F0E442", "#D55E00", "#999999")
+else:
+    ORANGE, CYAN, VIOLET, GREEN, AMBER, PINK, GREY = ("#FF7A1A", "#22B8CF", "#9775FA", "#40C057",
+                                                      "#FAB005", "#F06595", "#8A94A6")
 SEQ = [CYAN, ORANGE, VIOLET, GREEN, AMBER, PINK, GREY]
 px.defaults.color_discrete_sequence = SEQ
-
-st.set_page_config(page_title="GridPulse", page_icon="⚡", layout="wide")
 
 
 @st.cache_resource(show_spinner=False)
@@ -123,6 +135,23 @@ div[data-testid="stMetric"] {background:rgba(128,128,128,.07); border:1px solid 
 div[data-testid="stMetric"]:hover {transform:translateY(-3px)}
 div[data-testid="stMetricLabel"] p {font-size:.9rem; opacity:.85}
 h2 {scroll-margin-top:80px}
+</style>""", unsafe_allow_html=True)
+CONTRAST_CSS = """
+[data-testid="stApp"] {background:#000 !important; animation:none !important}
+.stApp, .stMarkdown, p, li, label, span, h1, h2, h3, h4 {color:#FFFFFF !important}
+.stCaption p, .kpi .l, .hero p.lead, div[data-testid="stMetricLabel"] p {opacity:1 !important; color:#FFFFFF !important}
+.kpi, .card, div[data-testid="stMetric"], .hero {background:#000 !important; border:2px solid #FFFFFF !important}
+.hero h1 {color:#FFB000 !important; background:none !important; -webkit-text-fill-color:#FFB000}
+a {color:#FFD54F !important; text-decoration:underline !important}
+"""
+CALM_CSS = """
+*, *::before, *::after {animation:none !important; transition:none !important; scroll-behavior:auto !important}
+"""
+st.markdown(f"""<style>
+:focus-visible {{outline:3px solid #FFB000 !important; outline-offset:2px}}
+html {{font-size:{16 * TEXT_SCALE:.0f}px}}
+{CONTRAST_CSS if CONTRAST else ""}
+{CALM_CSS if CALM else ""}
 </style>""", unsafe_allow_html=True)
 
 
@@ -212,7 +241,10 @@ def pct(x, d=0):
 def show(fig, height=None, key=None):
     fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                       margin=dict(l=10, r=10, t=56, b=10), legend_title_text="",
-                      hoverlabel=dict(font_size=13), **({"height": height} if height else {}))
+                      hoverlabel=dict(font_size=round(13 * TEXT_SCALE)), font=dict(size=round(12 * TEXT_SCALE)),
+                      **({"height": height} if height else {}))
+    if CONTRAST:
+        fig.update_layout(paper_bgcolor="#000", plot_bgcolor="#000", font_color="#FFFFFF")
     st.plotly_chart(fig, width="stretch", theme="streamlit", key=key)
 
 
@@ -231,9 +263,10 @@ def counter(n):
 SCENE_JS = (Path(__file__).parent / "static" / "scenes.js").read_text()
 
 
-def scene3d(bars, frames, opts, frame_labels=None, height=560, caption=""):
+def scene3d(bars, frames, opts, frame_labels=None, height=560, caption="", summary=""):
     """Render the bundled three.js bar-field engine. Three.js is served by Streamlit's static
     folder (enableStaticServing); a CDN copy is the fallback if that is switched off."""
+    opts = {**opts, "calm": CALM, "summary": summary}
     cfg = json.dumps({"bars": bars, "frames": frames, "frameLabels": frame_labels, "opts": opts},
                      separators=(",", ":"))
     legend = "".join(f'<span><i style="background:{c}"></i>{html.escape(n)}</span>'
@@ -245,6 +278,7 @@ html,body {{margin:0;height:100%;background:transparent;overflow:hidden;font-fam
              radial-gradient(ellipse at 50% -20%, rgba(34,184,207,.18), transparent 60%), #0B1220;
   border:1px solid rgba(128,128,128,.25)}}
 #gp:active {{cursor:grabbing}}
+#gp:focus-visible {{outline:3px solid #FFB000;outline-offset:-3px}}
 .ov {{position:absolute;pointer-events:none;z-index:2}}
 #ttl {{top:18px;left:22px;font-size:22px;font-weight:800;letter-spacing:.3px;text-shadow:0 0 18px rgba(255,122,26,.6)}}
 #sub {{top:50px;left:22px;font-size:13px;opacity:.75;max-width:60%}}
@@ -284,6 +318,9 @@ gpLoad(["/app/static/three.min.js", "https://unpkg.com/three@0.149.0/build/three
         st.iframe(page, height=height)
     else:
         components.html(page, height=height)
+    if summary:
+        with st.expander("Text summary of this 3D view"):
+            st.markdown(summary)
     if caption:
         st.caption(caption)
 
@@ -326,7 +363,10 @@ def city_scene():
                            "sub": f"{len(bars):,} meters, one tower each. Height follows each meter's weekday use, "
                                   "hour by hour. Districts are the consumer segments.",
                            "legend": legend, "ground": span * 1.4, "frameMs": 1100, "targetY": 4},
-            frame_labels=[f"{h:02d}:00" for h in range(24)], height=600)
+            frame_labels=[f"{h:02d}:00" for h in range(24)], height=600,
+            summary=" ".join(f"{nm(sgi)}: {len(g)} meters, median {g.kwh_per_day.median():.0f} kWh/day, "
+                             f"busiest around {int(g.peak_hour.mode().iloc[0]) if g.peak_hour.notna().any() else 0:02d}:00."
+                             for sgi, g in p.groupby("segment")))
 
 
 def clock_scene():
@@ -365,11 +405,13 @@ def clock_scene():
                                   "(relative to its own average), month by month.",
                            "legend": legend, "ring": [9 + 7 * k for k in range(len(segs_))], "labels": labels,
                            "ground": rmax * 2.6, "frameMs": 1400, "targetY": 2},
-            frame_labels=[pd.Timestamp(m).strftime("%b %Y") for m in month_list], height=560)
+            frame_labels=[pd.Timestamp(m).strftime("%b %Y") for m in month_list], height=560,
+            summary=" ".join(f"{nm(sg)} is busiest at {int(piv.xs(sg, level=1).mean().idxmax()):02d}:00 and quietest "
+                             f"at {int(piv.xs(sg, level=1).mean().idxmin()):02d}:00, averaged over "
+                             f"{len(month_list)} months." for sg in segs_))
 
 
 # ---------------------------------------------------------------- game state
-ss = st.session_state
 ss.setdefault("visited", set())
 ss.setdefault("badges", {})
 ss.setdefault("best_score", 0)
@@ -380,7 +422,7 @@ BADGES = {"explorer": ("🧭", "Explorer", "Opened every view"),
           "silver": ("🥈", "Silver", "Big peak cut in the challenge"),
           "gold": ("🥇", "Gold", "Near-best peak cut in the challenge"),
           "gentle": ("🌱", "Gentle planner", "Gold while moving under 3% of daily energy")}
-N_PAGES = 7
+N_PAGES = 8
 
 
 def award(key):
@@ -411,6 +453,15 @@ def sidebar():
         st.caption(f"{len(ss.badges)} of {len(BADGES)} unlocked. Hover a badge to see how to earn it.")
         if ss.best_score:
             st.caption(f"Best challenge score this session: **{ss.best_score}**")
+        st.divider()
+        with st.expander("♿ Accessibility", expanded=False):
+            st.radio("Text size", ["Normal", "Large", "Extra large"], key="a11y_text", horizontal=True)
+            st.toggle("High contrast", key="a11y_contrast", help="Black background, white text, strong borders")
+            st.toggle("Reduce motion", key="a11y_calm",
+                      help="Stops animations, background movement and auto-rotation in the 3D views")
+            st.toggle("Colour-blind-safe colours", key="a11y_cb", help="Okabe-Ito palette")
+            st.caption("3D views: click one, then use the arrow keys to orbit, + and − to zoom, "
+                       "space to pause. Each 3D view has a text summary below it.")
         st.divider()
         st.caption("Mode: public demo, synthetic data" if DEMO else f"Results: `{R}`")
         st.caption("Data: " + ("connected" if args.data else "not connected (history and exact check off)"))
@@ -698,6 +749,8 @@ def page_peaks():
             "peak_share": st.column_config.ProgressColumn("share of peak", format="percent", min_value=0,
                                                           max_value=float(d["peak_share"].max())),
             "peak_index": st.column_config.NumberColumn("peak index", format="%.2f")})
+        st.download_button("⬇️ Download (CSV)", d.drop(columns="pushes peak").to_csv(), f"peak_drivers_{by}.csv",
+                           "text/csv")
 
 
 def page_forecast():
@@ -870,6 +923,23 @@ def page_meter():
                 show(fig, 380)
     else:
         st.info("Lock in a guess to unlock the daily-shape charts.", icon="🔒")
+    with st.expander("⚖️ Compare with other meters"):
+        others = st.multiselect("Add up to 3 meters", [m for m in profiles.index if m != meter],
+                                max_selections=3, key="cmp_meters",
+                                help="Type to search by meter code")
+        sel = [meter] + others
+        cols = [f"wd_h{h:02d}" for h in range(24)]
+        cmp_ = profiles.loc[sel, cols].T
+        cmp_.index = range(24)
+        fig = px.line(cmp_, markers=True, title="Weekday shape (1.0 = each meter's own average)",
+                      labels={"index": "hour of day", "value": "relative load", "variable": "meter"})
+        show(fig, 360, key="cmp_fig")
+        tbl = profiles.loc[sel, ["kwh_per_day"] + (["peak_hour"] if reveal else []) + ["weekend_ratio"]].copy()
+        tbl["segment"] = [nm(int(x)) if pd.notna(x) else "–" for x in profiles.loc[sel, "segment"]]
+        st.dataframe(tbl, width="stretch", column_config={
+            "kwh_per_day": st.column_config.NumberColumn("kWh/day", format="%.1f"),
+            "peak_hour": st.column_config.NumberColumn("busiest hour", format="%d:00"),
+            "weekend_ratio": st.column_config.NumberColumn("weekend ÷ weekday", format="%.2f")})
     if args.data:
         hst = history(args.data, meter)
         fig = px.area(hst, title="Daily energy, Sep 2025 – Sep 2026", color_discrete_sequence=[CYAN],
@@ -922,6 +992,8 @@ def page_anomalies():
                                     "spike_slots": "spike slots", "level_shift": "level shift"})
         st.dataframe(view, width="stretch", height=330, column_config={
             "level shift": st.column_config.NumberColumn(format="%.2f")})
+        st.download_button(f"⬇️ Download these {len(view)} meters (CSV)", view.to_csv(), "flagged_meters.csv",
+                           "text/csv")
     a = read("anomaly_top500_meter_days.csv")
     if a is not None:
         st.subheader("🔬 Meter-days ranked by the Isolation Forest")
@@ -953,17 +1025,36 @@ def page_challenge():
     st.caption(f"Medals: 🥉 {pct(tiers[2][1], 1)} · 🥈 {pct(tiers[1][1], 1)} · 🥇 {pct(tiers[0][1], 1)} peak cut. "
                f"Best our search found: {pct(best, 1)}.")
     hours = list(range(24))
+    seg_all = list(curves.columns)
+    ranked = [int(h) for h in base.sort_values(ascending=False).index]
+    at_peak = (curves.loc[ranked[0]] / curves.mean()).idxmax()    # group most over its average at the peak hour
+
+    def preset(groups_, part_, n_src, n_tgt, frac_):
+        ss.ch_groups, ss.ch_part, ss.ch_frac = groups_, part_, frac_
+        ss.ch_src, ss.ch_tgt = sorted(ranked[:n_src]), sorted(ranked[::-1][:n_tgt])
+
+    if "ch_groups" not in ss or not set(ss.ch_groups) <= set(seg_all):
+        preset(seg_all, 25, 3, 4, 5)
+    st.markdown("**Quick start:** try a ready-made plan, then tweak it.")
+    b = st.columns(4)
+    b[0].button("🌱 Gentle nudge", on_click=preset, args=(seg_all, 25, 3, 4, 10), width="stretch",
+                help="Everyone, a quarter respond, 10% of the 3 busiest hours moves to the 4 quietest")
+    b[1].button(f"{icon(nm(at_peak))} Target {nm(at_peak).split(' (')[0]}", on_click=preset,
+                args=([at_peak], 60, 4, 6, 30), width="stretch",
+                help="Only the group that is most above its usual level at the peak hour")
+    b[2].button("🚀 Bold move", on_click=preset, args=(seg_all, 100, 5, 8, 40), width="stretch",
+                help="Everyone moves a lot. Watch out for a new peak!")
+    b[3].button("↺ Reset", on_click=preset, args=(seg_all, 25, 3, 4, 5), width="stretch")
     with st.container(border=True):
         c1, c2 = st.columns(2)
-        groups = c1.pills("Who takes part", list(curves.columns), default=list(curves.columns),
-                          selection_mode="multi", format_func=lambda g: f"{icon(nm(g))} {nm(g)}")
-        part = c2.slider("Consumers who respond", 0, 100, 25, 5, format="%d%%") / 100
+        groups = c1.pills("Who takes part", seg_all, selection_mode="multi", key="ch_groups",
+                          format_func=lambda g: f"{icon(nm(g))} {nm(g)}")
+        part = c2.slider("Consumers who respond", 0, 100, step=5, format="%d%%", key="ch_part") / 100
         c3, c4 = st.columns(2)
-        src = c3.multiselect("Move energy away from", hours, sorted(base.nlargest(3).index.astype(int)),
-                             format_func=lambda h: f"{h:02d}:00")
-        tgt = c4.multiselect("Into", hours, sorted(base.nsmallest(4).index.astype(int)),
-                             format_func=lambda h: f"{h:02d}:00")
-        frac = st.slider("Share of their energy in those hours that moves", 0, 60, 5, 5, format="%d%%") / 100
+        src = c3.multiselect("Move energy away from", hours, key="ch_src", format_func=lambda h: f"{h:02d}:00")
+        tgt = c4.multiselect("Into", hours, key="ch_tgt", format_func=lambda h: f"{h:02d}:00")
+        frac = st.slider("Share of their energy in those hours that moves", 0, 60, step=5, format="%d%%",
+                         key="ch_frac") / 100
     if not groups or not src or not tgt:
         st.warning("Pick at least one group, one hour to move from and one hour to move into.")
         return
@@ -1001,7 +1092,10 @@ def page_challenge():
             scene3d(bars, frames, {"title": "Before (grey) and after (colour), hour by hour",
                                    "sub": f"Pink = moved from, green = moved into. Heights start at {floor:,.0f} kW so small changes show.",
                                    "camera": [10, 34, 62], "spin": 0.0, "labels": labels, "ground": 90,
-                                   "targetY": 8}, height=470)
+                                   "targetY": 8}, height=470,
+                    summary=f"Before: peak {base.max():,.0f} kW at {int(base.idxmax()):02d}:00. After: peak "
+                            f"{after.max():,.0f} kW at {int(after.idxmax()):02d}:00. Energy moved out of "
+                            f"{', '.join(f'{h:02d}:00' for h in src)} into {', '.join(f'{h:02d}:00' for h in tgt)}.")
     else:
         with left:
             fig = go.Figure()
@@ -1045,6 +1139,12 @@ def page_challenge():
                 st.balloons()
     else:
         st.info("Not enough yet. Hint: look at which group is busiest when the peak happens.", icon="💡")
+    plan = {"groups": [nm(g) for g in groups], "respond_share": part, "move_share": frac,
+            "from_hours": src, "into_hours": tgt, "peak_before_kw": round(float(base.max()), 1),
+            "peak_after_kw": round(float(after.max()), 1), "peak_cut_pct": round(100 * cut, 2),
+            "energy_moved_share_of_day": round(float(moved), 4), "score": score}
+    st.download_button("⬇️ Save this plan (JSON)", json.dumps(plan, indent=2), "gridpulse_plan.json",
+                       "application/json")
     st.caption("This game uses each segment's average day, so it is instant. The peak on a real day can "
                "differ; the exact 15-minute check below replays every reading.")
 
@@ -1077,6 +1177,162 @@ def page_challenge():
             c[3].metric("Energy moved", f"{res['energy_moved_kwh']:,.0f} kWh")
 
 
+def parse_upload(f):
+    """Any CSV with a time column and an energy column (kWh per reading, any interval).
+    Returns hourly-of-day mean kWh per hour, daily totals and the cleaned readings."""
+    d = pd.read_csv(f)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        tcol = next((c for c in d.columns if not pd.api.types.is_numeric_dtype(d[c])
+                     and pd.to_datetime(d[c].head(500), errors="coerce").notna().mean() > 0.9), None)
+    ncol = next((c for c in d.columns if c != tcol and pd.api.types.is_numeric_dtype(d[c])), None)
+    if tcol is None or ncol is None:
+        raise ValueError("Need one date-time column and one numeric kWh column.")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        t = pd.to_datetime(d[tcol], errors="coerce")
+    d = pd.DataFrame({"t": t, "kwh": pd.to_numeric(d[ncol], errors="coerce")}).dropna().sort_values("t")
+    if len(d) < 24:
+        raise ValueError("Need at least 24 readings.")
+    hourly = d.set_index("t")["kwh"].resample("1h").sum(min_count=1).dropna()
+    by_hour = hourly.groupby(hourly.index.hour).mean().reindex(range(24)).interpolate().bfill().ffill()
+    daily = d.set_index("t")["kwh"].resample("1D").sum(min_count=1).dropna()
+    return by_hour, daily, d, (tcol, ncol)
+
+
+def page_check():
+    visit("check")
+    st.title("🧪 Check a load profile")
+    st.markdown("Bring your own numbers: type a typical day or upload readings from any meter. GridPulse "
+                "tells you which consumer group it behaves like, when it is busiest, and what shifting some use "
+                "out of the system's busiest hours would mean.")
+    st.caption("🔒 Your input is processed in memory for this session only. Nothing is stored or sent anywhere.")
+    curves = seg_curves()
+    mode = st.radio("How do you want to give the data?", ["✍️ Type a typical day", "📤 Upload a CSV"],
+                    horizontal=True, key="chk_mode")
+    by_hour, daily = None, None
+    if mode.startswith("✍️"):
+        starts = {"Flat (same every hour)": np.full(24, 1.0)}
+        td = read("typical_day_by_segment.csv", index_col=0)
+        if td is not None:
+            for c in td.columns:
+                if c != "unknown":
+                    starts[f"Like {nm(c)}"] = (td[c] * 4).to_numpy()
+        c1, c2 = st.columns([2, 1])
+        start = c1.selectbox("Start from", list(starts), key="chk_start",
+                             help="Pick a starting shape, then edit any hour in the table.")
+        scale = c2.number_input("Scale the whole day by", 0.1, 100.0, 1.0, 0.1, key="chk_scale",
+                                help="Multiply every hour, e.g. 2 for a consumer twice as large.")
+        base_df = pd.DataFrame({"hour": [f"{h:02d}:00" for h in range(24)],
+                                "kWh in this hour": np.round(starts[start] * scale, 3)})
+        ed = st.data_editor(base_df, hide_index=True, width="stretch", height=300, key=f"chk_ed_{start}_{scale}",
+                            disabled=["hour"], column_config={"kWh in this hour": st.column_config.NumberColumn(
+                                min_value=0.0, max_value=1e5, step=0.1, format="%.3f")})
+        by_hour = pd.Series(ed["kWh in this hour"].fillna(0).to_numpy(dtype=float), index=range(24))
+    else:
+        tmpl = pd.DataFrame({"timestamp": pd.date_range("2026-08-01", periods=96 * 2, freq="15min"),
+                             "kwh": np.round(0.2 + 0.3 * np.sin(np.linspace(0, 4 * np.pi, 192)) ** 2, 3)})
+        st.download_button("⬇️ Download a template CSV", tmpl.to_csv(index=False), "gridpulse_template.csv",
+                           "text/csv", help="Two columns: a date-time and the kWh used in each reading.")
+        f = st.file_uploader("Upload readings (CSV: a date-time column and a kWh column, any interval)",
+                             type=["csv"], key="chk_file")
+        if f is None:
+            st.info("Upload a file to start, or switch to typing a day.", icon="📤")
+            return
+        try:
+            by_hour, daily, rd, (tcol, ncol) = parse_upload(f)
+        except Exception as e:   # bad file: tell the user what we need instead of crashing
+            st.error(f"Could not read this file: {e}", icon="⚠️")
+            return
+        st.success(f"Read {len(rd):,} readings from **{tcol}** and **{ncol}**, "
+                   f"{rd.t.min():%d %b %Y} to {rd.t.max():%d %b %Y}.", icon="✅")
+    if by_hour is None or by_hour.sum() <= 0:
+        st.warning("Enter some consumption first: every hour is zero.")
+        return
+
+    shape = by_hour / by_hour.mean()
+    dist = None
+    if shapes is not None:
+        cen = shapes[[f"wd_h{h:02d}" for h in range(24)]]
+        dist = pd.Series({nm(i): float(np.sqrt(((shape.to_numpy() - r.to_numpy()) ** 2).mean()))
+                          for i, r in cen.iterrows()})
+    kwh_day = float(by_hour.sum())
+    peak_h = int(by_hour.idxmax())
+    sys_peak_hours = list(curves.sum(axis=1).nlargest(3).index.astype(int)) if curves is not None else []
+    quiet_hours = list(curves.sum(axis=1).nsmallest(4).index.astype(int)) if curves is not None else []
+    share_peak = float(by_hour[sys_peak_hours].sum() / kwh_day) if sys_peak_hours else np.nan
+    items = [(f"{kwh_day:,.1f}", "kWh per day", f"≈ {kwh_day * 30:,.0f} kWh a month"),
+             ((f"{peak_h:02d}:00", "busiest hour", f"{by_hour.max():,.2f} kWh in that hour")
+              if by_hour.mean() / by_hour.max() < 0.97 else ("none", "busiest hour", "the day is almost flat")),
+             (f"{by_hour.mean() / by_hour.max():.2f}", "load factor", "1.0 = perfectly flat day")]
+    if sys_peak_hours:
+        items.append((pct(share_peak), "of use in the system's 3 busiest hours",
+                      f"{', '.join(f'{h:02d}:00' for h in sys_peak_hours)} · 12.5% if flat"))
+    kpis(items)
+    left, right = st.columns([3, 2])
+    with left:
+        fig = go.Figure()
+        fig.add_bar(x=list(range(24)), y=by_hour, name="this profile", marker_color=ORANGE)
+        if dist is not None:
+            best = dist.idxmin()
+            k = next(i for i in shapes.index if nm(i) == best)
+            fig.add_scatter(x=list(range(24)), y=shapes.loc[k, [f"wd_h{h:02d}" for h in range(24)]].to_numpy()
+                            * by_hour.mean(), name=f"{best}, same size", mode="lines",
+                            line=dict(color=CYAN, width=3, dash="dash"))
+        for h in sys_peak_hours:
+            fig.add_vrect(x0=h - .5, x1=h + .5, fillcolor=PINK, opacity=.12, line_width=0)
+        fig.update_layout(title="Your day, hour by hour (pink = system's busiest hours)",
+                          xaxis=dict(title="hour of day", dtick=2), yaxis_title="kWh", hovermode="x unified")
+        show(fig, 400)
+    with right:
+        if dist is not None:
+            sim = (100 * np.exp(-dist)).round(0)
+            best = dist.idxmin()
+            st.markdown(f"<div class='card'><h4>{icon(best)} Behaves most like: {best}</h4>"
+                        f"<p>Shape similarity <b>{sim[best]:.0f}%</b>. Its busiest hour is {peak_h:02d}:00.</p></div>",
+                        unsafe_allow_html=True)
+            fig = px.bar(sim.sort_values(), orientation="h", text_auto=".0f", color=sim.sort_values().index,
+                         color_discrete_map=SEG_COLOR, title="Similarity to each segment (%)",
+                         labels={"value": "", "index": ""})
+            fig.update_layout(showlegend=False)
+            fig.update_xaxes(range=[0, 100])
+            show(fig, 260)
+    if sys_peak_hours:
+        st.subheader("💡 What if some use moved out of the busiest hours?")
+        mv = st.slider("Share of use in the system's busiest hours that moves", 0, 100, 20, 5, format="%d%%",
+                       key="chk_mv") / 100
+        moved = float(by_hour[sys_peak_hours].sum() * mv)
+        new = by_hour.copy()
+        new[sys_peak_hours] *= (1 - mv)
+        w = new[quiet_hours] + 1e-9
+        new[quiet_hours] += w / w.sum() * moved
+        c = st.columns(3)
+        c[0].metric("Moved each day", f"{moved:,.2f} kWh", f"{moved * 30:,.0f} kWh a month", delta_arrow="off",
+                    delta_color="off")
+        c[1].metric("Your use in busiest hours", f"{new[sys_peak_hours].sum():,.2f} kWh",
+                    f"{-moved:+,.2f} kWh", delta_color="inverse")
+        c[2].markdown(f"<div class='card'><b>Into the system's quiet hours</b><br>"
+                      f"{', '.join(f'{h:02d}:00' for h in sorted(quiet_hours))}</div>", unsafe_allow_html=True)
+        st.caption("Daily energy stays the same: this changes when it is used, not how much. Under a "
+                   "time-of-day tariff, use moved out of peak hours is billed at the lower rate.")
+        out = pd.DataFrame({"hour": range(24), "kwh_before": by_hour.round(4), "kwh_after": new.round(4)})
+        st.download_button("⬇️ Download this profile and plan (CSV)", out.to_csv(index=False),
+                           "gridpulse_my_profile.csv", "text/csv")
+    if daily is not None and len(daily) > 3:
+        st.subheader("📅 Day by day")
+        med = daily.median()
+        flags = daily[(daily < 0.05 * med) | (daily > 3 * med)]
+        fig = px.bar(daily, color_discrete_sequence=[CYAN], title="Energy per day (kWh)",
+                     labels={"value": "kWh", "t": ""})
+        fig.update_layout(showlegend=False)
+        show(fig, 320)
+        if len(flags):
+            st.warning(f"{len(flags)} unusual day(s): near zero or over 3× the typical day "
+                       f"({', '.join(f'{d:%d %b}' for d in flags.index[:8])}).", icon="🚨")
+        else:
+            st.success("No unusual days: none near zero or over 3× the typical day.", icon="✅")
+
+
 # ---------------------------------------------------------------- navigation
 P_STORY = st.Page(page_story, title="Story", icon="🏠", default=True, url_path="story")
 P_CHALLENGE = st.Page(page_challenge, title="Peak Challenge", icon="🎮", url_path="challenge")
@@ -1086,6 +1342,7 @@ PAGES = [P_STORY,
          st.Page(page_forecast, title="Forecast", icon="📈", url_path="forecast"),
          st.Page(page_meter, title="Meter explorer", icon="🔍", url_path="meter"),
          st.Page(page_anomalies, title="Unusual consumption", icon="🚨", url_path="anomalies"),
+         st.Page(page_check, title="Check a profile", icon="🧪", url_path="check"),
          P_CHALLENGE]
 nav = st.navigation(PAGES, position="top")
 nav.run()

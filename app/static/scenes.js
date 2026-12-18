@@ -10,6 +10,9 @@
 (function () {
   const cfg = window.GP_SCENE;
   const root = document.getElementById("gp");
+  const calm = !!cfg.opts.calm;
+  root.tabIndex = 0; root.setAttribute("role", "img");
+  root.setAttribute("aria-label", cfg.opts.summary || cfg.opts.title || "3D chart");
   const W = () => root.clientWidth, H = () => root.clientHeight;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -80,7 +83,7 @@
   const c0 = cfg.opts.camera || [70, 55, 70];
   let radius = Math.hypot(c0[0], c0[1], c0[2]);
   let theta = Math.atan2(c0[2], c0[0]), phi = Math.acos(c0[1] / radius);
-  let drag = null, spin = cfg.opts.spin !== undefined ? cfg.opts.spin : 0.0016, idle = 0;
+  let drag = null, spin = calm ? 0 : (cfg.opts.spin !== undefined ? cfg.opts.spin : 0.0016), idle = 0;
   const target = new THREE.Vector3(0, cfg.opts.targetY || 6, 0);
   root.addEventListener("pointerdown", e => { drag = [e.clientX, e.clientY]; idle = 0; });
   window.addEventListener("pointerup", () => { drag = null; });
@@ -116,12 +119,25 @@
   const frameMs = cfg.opts.frameMs || 900;
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
   const t0 = performance.now();
-  let paused = false;
+  let paused = calm;
   const btn = document.getElementById("play");
   if (btn) {
     if (F < 2) btn.style.display = "none";
+    btn.textContent = paused ? "▶" : "❚❚";
     btn.onclick = () => { paused = !paused; btn.textContent = paused ? "▶" : "❚❚"; };
   }
+  // keyboard: arrows orbit, +/- zoom, space pauses
+  root.addEventListener("keydown", e => {
+    const k = e.key; let used = true; idle = 0;
+    if (k === "ArrowLeft") theta -= 0.12; else if (k === "ArrowRight") theta += 0.12;
+    else if (k === "ArrowUp") phi = Math.max(0.25, phi - 0.08);
+    else if (k === "ArrowDown") phi = Math.min(1.45, phi + 0.08);
+    else if (k === "+" || k === "=") radius = Math.max(25, radius * 0.9);
+    else if (k === "-" || k === "_") radius = Math.min(260, radius * 1.1);
+    else if (k === " " && btn && F > 1) btn.onclick();
+    else used = false;
+    if (used) e.preventDefault();
+  });
   let pauseAt = 0, offset = 0;
 
   function heights(now) {
@@ -136,7 +152,7 @@
 
   function animate(now) {
     requestAnimationFrame(animate);
-    const grow = Math.min(1, (now - t0) / 1800), g = 1 - Math.pow(1 - grow, 3);
+    const grow = calm ? 1 : Math.min(1, (now - t0) / 1800), g = 1 - Math.pow(1 - grow, 3);
     const [k, k2, e] = heights(now);
     const A = cfg.frames[k], B = cfg.frames[k2];
     for (let i = 0; i < n; i++) {
@@ -146,7 +162,7 @@
       p.set(b.x, h, b.z); s.set(b.w * 1.04, 1, b.w * 1.04); m4.compose(p, q, s); caps.setMatrixAt(i, m4);
     }
     mesh.instanceMatrix.needsUpdate = true; caps.instanceMatrix.needsUpdate = true;
-    for (let i = 0; i < P; i++) {
+    for (let i = 0; i < P && !calm; i++) {
       pos[3 * i + 1] += spd[i]; if (pos[3 * i + 1] > 60) pos[3 * i + 1] = 0;
     }
     pgeo.attributes.position.needsUpdate = true;
