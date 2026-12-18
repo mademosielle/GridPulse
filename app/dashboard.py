@@ -21,6 +21,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+import streamlit.components.v1 as components
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from gridpulse import config as C, io, scenarios as S  # noqa: E402
@@ -67,6 +68,18 @@ else:
 
 # ---------------------------------------------------------------- look and feel
 st.markdown("""<style>
+@keyframes aurora {0% {background-position:0% 0%, 100% 100%, 0 0} 50% {background-position:30% 20%, 70% 80%, 0 0}
+  100% {background-position:0% 0%, 100% 100%, 0 0}}
+[data-testid="stApp"] {background:
+  radial-gradient(900px 600px at 10% -10%, rgba(255,122,26,.16), transparent 60%),
+  radial-gradient(900px 700px at 110% 110%, rgba(34,184,207,.14), transparent 60%),
+  linear-gradient(rgba(34,184,207,.045) 1px, transparent 1px) 0 0/44px 44px,
+  linear-gradient(90deg, rgba(34,184,207,.045) 1px, transparent 1px) 0 0/44px 44px, #0B1220;
+  background-size:140% 140%, 140% 140%, 44px 44px, 44px 44px; animation:aurora 18s ease-in-out infinite}
+[data-testid="stHeader"] {background:rgba(11,18,32,.55); backdrop-filter:blur(12px)}
+[data-testid="stSidebar"] {background:rgba(18,27,46,.72); backdrop-filter:blur(14px)}
+.kpi, .card, div[data-testid="stMetric"] {backdrop-filter:blur(10px)}
+iframe {border-radius:20px}
 html, body, [data-testid="stMain"], [data-testid="stAppViewContainer"], section.main {scroll-behavior:smooth}
 .block-container {padding-top:4.2rem; max-width:1320px}
 @keyframes fadeUp {from {opacity:0; transform:translateY(18px)} to {opacity:1; transform:none}}
@@ -214,6 +227,147 @@ def counter(n):
     return f'<span class="count" style="--n:{int(n)}"></span>'
 
 
+# ---------------------------------------------------------------- 3D scenes (three.js, bundled in app/static)
+SCENE_JS = (Path(__file__).parent / "static" / "scenes.js").read_text()
+
+
+def scene3d(bars, frames, opts, frame_labels=None, height=560, caption=""):
+    """Render the bundled three.js bar-field engine. Three.js is served by Streamlit's static
+    folder (enableStaticServing); a CDN copy is the fallback if that is switched off."""
+    cfg = json.dumps({"bars": bars, "frames": frames, "frameLabels": frame_labels, "opts": opts},
+                     separators=(",", ":"))
+    legend = "".join(f'<span><i style="background:{c}"></i>{html.escape(n)}</span>'
+                     for n, c in opts.get("legend", []))
+    page = f"""<!DOCTYPE html><html><head><style>
+html,body {{margin:0;height:100%;background:transparent;overflow:hidden;font-family:"Source Sans Pro",sans-serif;color:#E8EEF7}}
+#gp {{position:absolute;inset:0;border-radius:20px;overflow:hidden;cursor:grab;
+  background:radial-gradient(ellipse at 50% 120%, rgba(255,122,26,.20), transparent 60%),
+             radial-gradient(ellipse at 50% -20%, rgba(34,184,207,.18), transparent 60%), #0B1220;
+  border:1px solid rgba(128,128,128,.25)}}
+#gp:active {{cursor:grabbing}}
+.ov {{position:absolute;pointer-events:none;z-index:2}}
+#ttl {{top:18px;left:22px;font-size:22px;font-weight:800;letter-spacing:.3px;text-shadow:0 0 18px rgba(255,122,26,.6)}}
+#sub {{top:50px;left:22px;font-size:13px;opacity:.75;max-width:60%}}
+#frame {{top:16px;right:22px;font-size:40px;font-weight:800;color:#FF7A1A;text-shadow:0 0 22px rgba(255,122,26,.8);
+  font-variant-numeric:tabular-nums}}
+#legend {{bottom:16px;left:22px;font-size:13px}}
+#legend span {{margin-right:16px;white-space:nowrap}}
+#legend i {{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;box-shadow:0 0 8px currentColor}}
+#hint {{bottom:16px;right:22px;font-size:12px;opacity:.6}}
+#play {{position:absolute;top:72px;right:24px;z-index:3;background:rgba(255,122,26,.18);color:#FF7A1A;
+  border:1px solid rgba(255,122,26,.6);border-radius:999px;padding:4px 14px;font-size:14px;cursor:pointer}}
+#tip {{position:absolute;display:none;z-index:4;pointer-events:none;background:rgba(11,18,32,.92);
+  border:1px solid rgba(255,122,26,.6);border-radius:10px;padding:8px 12px;font-size:13px;line-height:1.4}}
+#err {{position:absolute;inset:0;display:none;align-items:center;justify-content:center;opacity:.7}}
+</style></head><body>
+<div id="gp"></div>
+<div class="ov" id="ttl">{html.escape(opts.get("title", ""))}</div>
+<div class="ov" id="sub">{html.escape(opts.get("sub", ""))}</div>
+<div class="ov" id="frame"></div><button id="play">❚❚</button>
+<div class="ov" id="legend">{legend}</div>
+<div class="ov" id="hint">drag to orbit · scroll to zoom · hover a bar</div>
+<div id="tip"></div><div id="err">3D view could not start in this browser.</div>
+<script>window.GP_SCENE = {cfg};</script>
+<script>
+function gpStart() {{ var s = document.createElement("script"); s.textContent = {json.dumps(SCENE_JS)};
+  document.body.appendChild(s); }}
+function gpLoad(urls) {{
+  if (!urls.length) {{ document.getElementById("err").style.display = "flex"; return; }}
+  var s = document.createElement("script"); s.src = urls[0];
+  s.onload = function () {{ try {{ gpStart(); }} catch (e) {{ document.getElementById("err").style.display = "flex"; }} }};
+  s.onerror = function () {{ gpLoad(urls.slice(1)); }};
+  document.head.appendChild(s);
+}}
+gpLoad(["/app/static/three.min.js", "https://unpkg.com/three@0.149.0/build/three.min.js"]);
+</script></body></html>"""
+    if hasattr(st, "iframe"):
+        st.iframe(page, height=height)
+    else:
+        components.html(page, height=height)
+    if caption:
+        st.caption(caption)
+
+
+def city_scene():
+    """Every meter as a tower in its segment's district; heights follow its weekday shape hour by hour."""
+    if profiles is None or "segment" not in profiles:
+        return
+    p = profiles.dropna(subset=["segment", "kwh_per_day"]).copy()
+    p["segment"] = p["segment"].astype(int)
+    shape_cols = [f"wd_h{h:02d}" for h in range(24)]
+    p[shape_cols] = p[shape_cols].fillna(1.0)
+    base = np.log1p(p["kwh_per_day"].clip(lower=0))
+    p["base"] = 18 * base / max(base.quantile(0.98), 1e-6)
+    bars, heights, x0, step = [], [], 0.0, 1.7
+    legend = []
+    for sgi, g in p.groupby("segment"):
+        n = len(g)
+        side = int(np.ceil(np.sqrt(n)))
+        cells = [(i, j) for i in range(side) for j in range(side)]
+        c = (side - 1) / 2
+        cells.sort(key=lambda ij: (ij[0] - c) ** 2 + (ij[1] - c) ** 2)   # biggest meters in the middle
+        g = g.sort_values("kwh_per_day", ascending=False)
+        color = SEG_COLOR.get(nm(sgi), GREY)
+        legend.append([f"{nm(sgi)} · {n} meters", color])
+        for (i, j), (meter, r) in zip(cells, g.iterrows()):
+            bars.append({"x": x0 + i * step, "z": (j - c) * step, "w": 1.15, "c": color,
+                         "label": f"<b>{html.escape(str(meter))}</b><br>{html.escape(nm(sgi))}<br>"
+                                  f"{r.kwh_per_day:,.0f} kWh/day · busiest {int(r.peak_hour) if pd.notna(r.peak_hour) else 0:02d}:00"})
+            heights.append((r["base"] * np.clip(r[shape_cols].to_numpy(dtype=float), 0, 4) / 1.6).round(2))
+        x0 += side * step + 7
+    xs = [b["x"] for b in bars]
+    mid = (min(xs) + max(xs)) / 2
+    for b in bars:
+        b["x"] = round(b["x"] - mid, 2)
+        b["z"] = round(b["z"], 2)
+    frames = np.array(heights).T.tolist()
+    span = max(xs) - min(xs) + 40
+    scene3d(bars, frames, {"title": "The energy city", "camera": [span * 0.36, span * 0.30, span * 0.46],
+                           "sub": f"{len(bars):,} meters, one tower each. Height follows each meter's weekday use, "
+                                  "hour by hour. Districts are the consumer segments.",
+                           "legend": legend, "ground": span * 1.4, "frameMs": 1100, "targetY": 4},
+            frame_labels=[f"{h:02d}:00" for h in range(24)], height=600)
+
+
+def clock_scene():
+    """24-hour clock in 3D: one ring per segment, bar height = load at that hour, animated month by month."""
+    tm = read("typical_day_by_month.csv")
+    if tm is None or summ is None:
+        return
+    tm = tm[tm["segment"].astype(str) != "unknown"].copy()
+    months = tm.groupby("month")["kwh"].count()
+    tm = tm[tm["month"].isin(months[months >= months.max() * 0.9].index)]
+    piv = tm.pivot_table(index=["month", "segment"], columns="hour", values="kwh").fillna(0)
+    segs_ = sorted(piv.index.get_level_values(1).unique(), key=str)
+    month_list = sorted(piv.index.get_level_values(0).unique())
+    bars, legend = [], []
+    for k, sg in enumerate(segs_):
+        r = 9 + 7 * k
+        color = SEG_COLOR.get(nm(sg), GREY)
+        legend.append([nm(sg), color])
+        for h in range(24):
+            a = h / 24 * 2 * np.pi
+            bars.append({"x": round(r * np.sin(a), 2), "z": round(-r * np.cos(a), 2), "w": 1.7, "c": color,
+                         "label": f"<b>{html.escape(nm(sg))}</b><br>{h:02d}:00 to {h + 1:02d}:00"})
+    frames = []
+    for m in month_list:
+        f = []
+        for sg in segs_:
+            v = piv.loc[(m, sg)].reindex(range(24)).fillna(0).to_numpy() if (m, sg) in piv.index else np.zeros(24)
+            mean = piv.xs(sg, level=1).to_numpy().mean() or 1
+            f += (6 * v / mean).round(2).tolist()
+        frames.append(f)
+    rmax = 9 + 7 * (len(segs_) - 1) + 5
+    labels = [{"x": round(rmax * np.sin(h / 24 * 2 * np.pi), 2), "z": round(-rmax * np.cos(h / 24 * 2 * np.pi), 2),
+               "text": f"{h:02d}:00", "size": 11} for h in range(0, 24, 3)]
+    scene3d(bars, frames, {"title": "The 24-hour clock in 3D", "camera": [0, 62, 48], "spin": 0.0012,
+                           "sub": "One ring per segment. Bar height = that segment's load in each hour "
+                                  "(relative to its own average), month by month.",
+                           "legend": legend, "ring": [9 + 7 * k for k in range(len(segs_))], "labels": labels,
+                           "ground": rmax * 2.6, "frameMs": 1400, "targetY": 2},
+            frame_labels=[pd.Timestamp(m).strftime("%b %Y") for m in month_list], height=560)
+
+
 # ---------------------------------------------------------------- game state
 ss = st.session_state
 ss.setdefault("visited", set())
@@ -329,6 +483,7 @@ and what would change if some of it moved to other hours.</b></p>
         items.append((counter(int(rules_all.filter(like="flag_").any(axis=1).sum())),
                       "meters with unusual consumption", f"of {len(rules_all):,} checked"))
     kpis(items)
+    city_scene()
 
     st.header("👥 The consumers", anchor="the-consumers")
     st.markdown("Consumers fall into groups by **when** they use power, not just how much. "
@@ -420,6 +575,7 @@ def page_segments():
             col.metric(f"{icon(nm(i))} {nm(i)}", f"{int(r.meters)} meter{'s' * (int(r.meters) != 1)}", f"{pct(r.energy_share)} of energy",
                        delta_color="off", delta_arrow="off", chart_data=shape, chart_type="area",
                        help="Sparkline: the segment's weekday shape, hour 0 to 23")
+    clock_scene()
     t1, t2, t3, t4 = st.tabs(["🕐 Daily rhythm", "🏷️ Tariff vs segment", "🧾 Billing zones", "📅 Month by month"])
     with t1:
         if shapes is not None:
@@ -472,6 +628,24 @@ def page_segments():
             fig = px.area(mon, color_discrete_map=SEG_COLOR, title="Monthly energy by segment (MWh)",
                           labels={"value": "MWh", "month": "", "variable": ""})
             show(fig, 420)
+        tm = read("typical_day_by_month.csv")
+        if tm is not None:
+            tm = tm[tm["segment"].astype(str) != "unknown"]
+            pick = st.segmented_control("Surface for", sorted(tm["segment"].astype(str).unique()), format_func=nm,
+                                        default=sorted(tm["segment"].astype(str).unique())[0], key="surf_seg")
+            z = (tm[tm["segment"].astype(str) == (pick or str(tm["segment"].iloc[0]))]
+                 .pivot_table(index="month", columns="hour", values="kwh") * S.KW_PER_KWH_SLOT)
+            z = z[z.notna().sum(axis=1) >= 20]
+            fig = go.Figure(go.Surface(z=z.to_numpy(), x=list(z.columns), y=list(z.index), colorscale="Inferno",
+                                       contours={"z": {"show": True, "usecolormap": True, "project_z": True}},
+                                       colorbar={"title": "kW"}))
+            fig.update_layout(title="Month × hour landscape (average kW per meter). Drag to rotate",
+                              scene=dict(xaxis_title="hour", yaxis_title="", zaxis_title="kW",
+                                         camera=dict(eye=dict(x=1.6, y=-1.5, z=0.9)),
+                                         xaxis=dict(backgroundcolor="rgba(0,0,0,0)"),
+                                         yaxis=dict(backgroundcolor="rgba(0,0,0,0)"),
+                                         zaxis=dict(backgroundcolor="rgba(0,0,0,0)")))
+            show(fig, 560, key="surface")
 
 
 def page_peaks():
@@ -805,22 +979,47 @@ def page_challenge():
 
     left, right = st.columns([3, 1])
     with left:
-        fig = go.Figure()
-        fig.add_scatter(x=hours, y=base, name="before", mode="lines", line=dict(color=GREY, width=2, dash="dot"))
-        fig.add_scatter(x=hours, y=after, name="after", mode="lines", fill="tozeroy",
-                        line=dict(color=ORANGE, width=3, shape="spline"), fillcolor="rgba(255,122,26,.18)")
-        fig.add_hline(y=base.max(), line_dash="dash", line_color=GREY, annotation_text="old peak")
-        fig.add_hline(y=after.max(), line_color=ORANGE, annotation_text="new peak",
-                      annotation_position="bottom right")
-        for h in src:
-            fig.add_vrect(x0=h - .5, x1=h + .5, fillcolor=PINK, opacity=.10, line_width=0)
-        for h in tgt:
-            fig.add_vrect(x0=h - .5, x1=h + .5, fillcolor=GREEN, opacity=.10, line_width=0)
-        fig.update_layout(title="Average day of the sample (kW). Pink = moved from, green = moved into",
-                          xaxis=dict(title="hour of day", dtick=2), hovermode="x unified",
-                          yaxis=dict(title="kW", range=[0.8 * min(base.min(), after.min()),
-                                                        1.04 * max(base.max(), after.max())]))
-        show(fig, 430)
+        view = st.segmented_control("View", ["📈 Chart", "🌐 3D"], default="📈 Chart", key="ch_view",
+                                    label_visibility="collapsed")
+    if view == "🌐 3D":
+        with left:
+            top = float(max(base.max(), after.max()))
+            floor = 0.8 * float(min(base.min(), after.min()))
+            bars, hb, ha = [], [], []
+            for h in hours:
+                x = (h - 11.5) * 2.4
+                bars.append({"x": round(x, 2), "z": -2.2, "w": 1.6, "c": "#5B6478",
+                             "label": f"<b>{h:02d}:00 before</b><br>{base[h]:,.0f} kW"})
+                bars.append({"x": round(x, 2), "z": 2.2, "w": 1.6,
+                             "c": PINK if h in src else GREEN if h in tgt else ORANGE,
+                             "label": f"<b>{h:02d}:00 after</b><br>{after[h]:,.0f} kW ({after[h] - base[h]:+,.0f})"})
+                hb.append(round(28 * (base[h] - floor) / (top - floor), 2))
+                ha.append(round(28 * (after[h] - floor) / (top - floor), 2))
+            frames = [[v for pair in zip(hb, ha) for v in pair]]
+            labels = [{"x": round((h - 11.5) * 2.4, 2), "z": 6.5, "text": f"{h:02d}:00", "size": 6}
+                      for h in range(0, 24, 3)]
+            scene3d(bars, frames, {"title": "Before (grey) and after (colour), hour by hour",
+                                   "sub": f"Pink = moved from, green = moved into. Heights start at {floor:,.0f} kW so small changes show.",
+                                   "camera": [10, 34, 62], "spin": 0.0, "labels": labels, "ground": 90,
+                                   "targetY": 8}, height=470)
+    else:
+        with left:
+            fig = go.Figure()
+            fig.add_scatter(x=hours, y=base, name="before", mode="lines", line=dict(color=GREY, width=2, dash="dot"))
+            fig.add_scatter(x=hours, y=after, name="after", mode="lines", fill="tozeroy",
+                            line=dict(color=ORANGE, width=3, shape="spline"), fillcolor="rgba(255,122,26,.18)")
+            fig.add_hline(y=base.max(), line_dash="dash", line_color=GREY, annotation_text="old peak")
+            fig.add_hline(y=after.max(), line_color=ORANGE, annotation_text="new peak",
+                          annotation_position="bottom right")
+            for h in src:
+                fig.add_vrect(x0=h - .5, x1=h + .5, fillcolor=PINK, opacity=.10, line_width=0)
+            for h in tgt:
+                fig.add_vrect(x0=h - .5, x1=h + .5, fillcolor=GREEN, opacity=.10, line_width=0)
+            fig.update_layout(title="Average day of the sample (kW). Pink = moved from, green = moved into",
+                              xaxis=dict(title="hour of day", dtick=2), hovermode="x unified",
+                              yaxis=dict(title="kW", range=[0.8 * min(base.min(), after.min()),
+                                                            1.04 * max(base.max(), after.max())]))
+            show(fig, 430)
     with right:
         e = {"gold": "🥇", "silver": "🥈", "bronze": "🥉"}.get(medal, "⚡" if cut > 0 else "🤔")
         st.markdown(f"<div class='medal'>{e}</div>", unsafe_allow_html=True)
